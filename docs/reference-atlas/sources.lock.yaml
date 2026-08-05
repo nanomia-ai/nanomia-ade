@@ -1,0 +1,40 @@
+# 참조 저장소 잠금. SHA, 경로 기준, 라이선스 메타데이터의 단일 출처다.
+version: 2
+path_base: repository_root
+repository_root: "nanomia-ade 저장소 루트"
+
+sources:
+  herdr:
+    kind: rust-tui
+    description: "터미널 워크스페이스 매니저. ratatui + crossterm + portable-pty. Tauri 아님."
+    path: ../../references/herdr
+    sha: eacea2daf0b72973173b728936b27478374f2cd2
+    verified_on: 2026-08-04
+    license: Apache-2.0
+    license_file: LICENSE
+    codegraph_indexed: true
+    entry_points:
+      - src/main.rs
+      - src/app/
+      - src/api/
+
+  orca:
+    kind: electron-typescript
+    description: "Electron 데스크톱 앱. src/main(Node) / src/preload(브리지) / src/renderer(React)."
+    path: ../../references/orca
+    sha: e08eba674c195596228834bf3c1ef4f94e6b118e
+    verified_on: 2026-08-04
+    license: MIT
+    license_file: LICENSE
+    codegraph_indexed: true
+    entry_points:
+      - src/main/
+      - src/preload/index.ts
+      - src/renderer/src/App.tsx
+
+drift_policy:
+  working_directory: repository_root
+  check_template: "git -C <source.path> rev-parse HEAD"
+  compare: "명령 출력과 같은 source의 sha를 비교한다."
+  on_mismatch: force_live_verification
+

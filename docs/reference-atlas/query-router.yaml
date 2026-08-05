@@ -1,0 +1,255 @@
+# 질문 -> 토픽 -> 대상 문서 / 앵커 심볼 라우팅. 아틀라스 진입점.
+# SHA 는 sources.lock.yaml 참조. anchors 는 그 SHA 기준으로 존재를 확인한 경로다.
+version: 1
+sources_lock: sources.lock.yaml
+
+policy:
+  layers: [atlas, dossier, live]
+  rule: "dossier_status가 ready일 때만 target_docs를 사실 캐시로 읽고, pending 또는 stale이면 지정된 live CodeGraph fallback을 사용한다."
+  lookup_order: [codegraph_explore, grep, read]
+  alias_matching:
+    normalization: "입력과 alias의 앞뒤 공백을 제거하고 연속 공백을 하나로 줄인 뒤 Unicode casefold를 적용한다."
+    containment_boundary: "ASCII 영숫자로 시작하거나 끝나는 alias는 해당 끝이 입력의 ASCII 영숫자와 인접하지 않을 때만 포함 match다. 그 밖의 alias는 정규화 문자열의 literal substring으로 match한다."
+    order:
+      - "정규화한 입력이 topic id와 정확히 같으면 그 토픽을 선택한다."
+      - "그렇지 않으면 정규화한 입력과 정확히 같은 alias를 찾는다."
+      - "그렇지 않으면 containment_boundary를 만족하며 입력에 포함된 alias 중 Unicode code point 수가 가장 긴 match를 선택한다."
+      - "같은 단계와 같은 최장 길이에 여러 토픽이 남으면 선택하지 않고 candidate topic id 목록을 반환한다."
+    ambiguity_result: candidate_topics
+  missing_dossier_fallbacks:
+    live_codegraph_from_repository_root:
+      behavior: "존재하지 않는 target_docs를 읽지 않고 anchors를 시작점으로 라이브 검증한다."
+      shell:
+        herdr: 'codegraph explore --path ../../references/herdr "<question or herdr anchor>"'
+        orca: 'codegraph explore --path ../../references/orca "<question or orca anchor>"'
+      mcp: "codegraph_explore 호출의 projectPath에 대상 참조 저장소 경로를 지정한다."
+  never:
+    - "확인하지 않은 API/필드/플래그를 만들어 쓰지 않는다."
+    - "Herdr 를 Tauri 로 서술하지 않는다. Rust TUI 다."
+    - "Orca main/preload/renderer 경계를 섞지 않는다."
+
+# 모든 토픽에 공통 적용되는 라이브 검증 트리거
+global_live_verification:
+  dossier_status_values: [ready, pending, stale]
+  triggers:
+    - "정확한 함수/타입 시그니처, 필드명, enum variant 를 인용할 때"
+    - "현재 동작(순서/타이밍/에러 처리)을 단정할 때"
+    - "evidence의 sha가 해당 source의 sources.lock.yaml sha와 다를 때"
+    - "토픽 dossier_status가 pending일 때"
+    - "토픽 dossier_status가 stale일 때"
+
+topics:
+  terminal:
+    dossier_status: ready
+    missing_dossier_fallback: live_codegraph_from_repository_root
+    aliases: [터미널, 터미널 에뮬레이터, terminal, terminal emulator, pty, pane, 페인, 스크롤백, scrollback, ansi, vt sequence, 렌더링, tty]
+    target_docs: [topics/terminal.md]
+    anchors:
+      herdr:
+        - src/terminal/state.rs::TerminalState
+        - src/terminal/runtime.rs::TerminalRuntime
+        - src/terminal/runtime_registry.rs::TerminalRuntimeRegistry
+        - src/terminal/id.rs::TerminalId
+        - src/terminal/history_read.rs
+        - src/pane.rs::PaneRuntime
+        - src/pty/actor.rs
+        - src/protocol/render_ansi.rs
+      orca:
+        - src/main/ipc/terminal-preview.ts::registerTerminalPreviewHandlers
+        - src/main/terminal-scrollback-snapshots.ts
+        - src/main/ipc/ssh-pty-legacy-projection.ts
+        - src/main/ipc/renderer-terminal-serializer-readiness.ts
+    live_verification:
+      triggers:
+        - "PTY 읽기/쓰기 경로나 백프레셔를 설명할 때"
+        - "ANSI/VT 시퀀스 처리 분기를 인용할 때"
+        - "스크롤백 크기/트리밍 임계값 같은 수치를 쓸 때"
+
+  project_worktree:
+    dossier_status: ready
+    missing_dossier_fallback: live_codegraph_from_repository_root
+    aliases: [워크트리, worktree, 워크스페이스, workspace, 프로젝트, project, repo, 저장소 등록, 브랜치 체크아웃]
+    target_docs: [topics/project_worktree.md]
+    anchors:
+      herdr:
+        - src/worktree.rs
+        - src/workspace.rs::Workspace
+        - src/workspace/tab.rs
+        - src/events.rs::ApiWorktreeAddRequest
+        - src/events.rs::ApiWorktreeRemoveRequest
+      orca:
+        - src/main/ipc/worktrees.ts::registerWorktreeHandlers
+        - src/main/ipc/worktree-logic.ts::computeWorktreePath
+        - src/main/ipc/worktree-logic.ts::parseWorktreeId
+        - src/main/ipc/worktree-logic.ts::sanitizeWorktreeName
+        - src/main/ipc/worktree-remote.ts
+        - src/renderer/src/store/worktree-repo-index.ts
+    live_verification:
+      triggers:
+        - "워크트리 경로 생성/정규화 규칙을 재현할 때"
+        - "워크트리 제거 안전장치(고아 gitdir, Windows long path)를 설명할 때"
+        - "워크트리 id 포맷을 파싱/생성할 때"
+
+  agent_state:
+    dossier_status: ready
+    missing_dossier_fallback: live_codegraph_from_repository_root
+    aliases: [에이전트 상태, agent state, agent status, 에이전트 감지, agent detection, process detection, process 기반, hook, 훅, busy, idle, 작업중 표시, resume, 세션 재개]
+    target_docs: [topics/agent_state.md]
+    anchors:
+      herdr:
+        - src/agent_resume.rs
+        - src/app/agent_resume.rs
+        - src/terminal/metadata.rs::AgentMetadata
+        - src/terminal/metadata.rs::AgentMetadataReport
+        - src/terminal/state.rs::HookAuthority
+        - src/terminal/state.rs::EffectiveStateChange
+        - src/detect/
+      orca:
+        - src/shared/agent-detection.ts
+        - src/shared/agent-process-recognition.ts
+        - src/shared/agent-hook-listener.ts
+        - src/main/ipc/agent-hooks.ts
+        - src/main/ipc/agent-pane-authority-ipc.ts
+    live_verification:
+      triggers:
+        - "상태 전이(busy/idle/waiting) 조건을 단정할 때"
+        - "훅 권한(authority) 우선순위를 설명할 때"
+        - "프로세스 트리 기반 에이전트 판별 규칙을 인용할 때"
+
+  shortcuts:
+    dossier_status: ready
+    missing_dossier_fallback: live_codegraph_from_repository_root
+    aliases: [단축키, shortcut, shortcuts, keyboard shortcut, keyboard shortcuts, hotkey, hotkeys, 키바인딩, keybinding, keymap, 키 입력, 모디파이어, modifier, kitty keyboard protocol, 키보드]
+    target_docs: [topics/shortcuts.md]
+    anchors:
+      herdr:
+        - src/input/model.rs::TerminalKey
+        - src/input/model.rs::KeyIdentity
+        - src/input/model.rs::KeyboardProtocol
+        - src/input/model.rs::ModifyOtherKeysMode
+        - src/input/encode.rs
+        - src/input/parse.rs
+        - src/raw_input.rs
+        - src/config.rs
+        - src/config/keybinds.rs::validated_keybinds
+      orca:
+        - src/shared/keybindings.ts
+        - src/main/ipc/keybindings.ts::registerKeybindingHandlers
+        - src/renderer/src/hooks/useShortcutLabel.ts
+    live_verification:
+      triggers:
+        - "특정 키 조합의 실제 바인딩/기본값을 답할 때"
+        - "플랫폼별(Windows/macOS) 키 인코딩 차이를 설명할 때"
+        - "충돌 해결 우선순위를 서술할 때"
+
+  persistence:
+    dossier_status: ready
+    missing_dossier_fallback: live_codegraph_from_repository_root
+    aliases: [영속화, persistence, 세션 복원, restore, 스냅샷, snapshot, 저장, 상태 저장, 히스토리, 재시작 복구]
+    target_docs: [topics/persistence.md]
+    anchors:
+      herdr:
+        - src/persist/snapshot.rs::SessionSnapshot
+        - src/persist/snapshot.rs::WorkspaceSnapshot
+        - src/persist/snapshot.rs::PaneSnapshot
+        - src/persist/snapshot.rs::LayoutSnapshot
+        - src/persist/restore.rs
+        - src/persist/io.rs
+        - src/session.rs::SessionInfo
+        - src/app/session.rs::start_background_session_save
+      orca:
+        - src/shared/persisted-state-file-bounds.ts
+        - src/shared/persisted-ui-equality.ts
+        - src/main/terminal-history.ts
+        - src/main/terminal-scrollback-snapshots.ts
+        - src/renderer/src/store/index.ts
+    live_verification:
+      triggers:
+        - "스냅샷 스키마 필드/버전 마이그레이션을 인용할 때"
+        - "저장 위치·파일 크기 상한을 답할 때"
+        - "복원 실패 시 폴백 동작을 설명할 때"
+
+  ipc_events:
+    dossier_status: ready
+    missing_dossier_fallback: live_codegraph_from_repository_root
+    aliases: [ipc, 이벤트, event, events, 메시지, 프로토콜, protocol, wire, rpc, api 서버, 구독, subscription, subscriptions, preload bridge, preload api]
+    target_docs: [topics/ipc_events.md]
+    anchors:
+      herdr:
+        - src/ipc.rs
+        - src/events.rs::AppEvent
+        - src/api/schema.rs::Request
+        - src/api/schema.rs::Method
+        - src/api/server.rs::ServerHandle
+        - src/api/event_hub.rs::EventHub
+        - src/api/client.rs::ApiClient
+        - src/api/subscriptions.rs
+        - src/protocol/wire.rs
+      orca:
+        - src/preload/index.ts
+        - src/preload/api-types.ts
+        - src/main/ipc/app.ts::registerAppHandlers
+        - src/main/ipc/agent-status-ipc-boundary.ts
+    live_verification:
+      triggers:
+        - "채널 이름/메서드 이름을 그대로 쓸 때"
+        - "요청/응답 페이로드 필드를 정의할 때"
+        - "이벤트 순서 보장이나 구독 수명주기를 단정할 때"
+
+  git_integration:
+    dossier_status: ready
+    missing_dossier_fallback: live_codegraph_from_repository_root
+    aliases: [git, 깃, 브랜치, branch, diff, git status, working tree status, remote, 원격, 커밋, commit, 푸시, push, gh cli, pull request]
+    target_docs: [topics/git_integration.md]
+    anchors:
+      herdr:
+        - src/workspace/git/
+        - src/app/git_refresh.rs::start_git_status_refresh_if_due
+        - src/workspace.rs::WorkspaceGitStatus
+        - src/workspace.rs::WorkspaceGitStatusSnapshot
+      orca:
+        - src/main/ipc/filesystem.ts::registerFilesystemHandlers
+        - src/main/git/status.ts::getStatus
+        - src/main/git/remote.ts
+        - src/main/git/porcelain-v1-records.ts
+        - src/main/git/git-status-read-lease-owner.ts
+        - src/main/git/branch-rename.ts
+        - src/main/git/hosted-remote-url.ts
+        - src/main/git/exec-error.ts
+    live_verification:
+      triggers:
+        - "git 명령 인자/포세린 파싱 포맷을 재현할 때"
+        - "동시 git 접근 직렬화(lease/lock) 동작을 설명할 때"
+        - "에러 분류/재시도 정책을 인용할 때"
+
+  navigation:
+    dossier_status: ready
+    missing_dossier_fallback: live_codegraph_from_repository_root
+    aliases: [내비게이션, navigation, 레이아웃, layout, 분할, split, 탭, tab, 라우팅, route, 포커스, focus, 사이드바]
+    target_docs: [topics/navigation.md]
+    anchors:
+      herdr:
+        - src/layout.rs::TileLayout
+        - src/layout.rs::NavDirection
+        - src/layout.rs::Node
+        - src/layout.rs::PaneId
+        - src/workspace/tab.rs
+        - src/ui.rs
+      orca:
+        - src/renderer/src/App.tsx
+        - src/renderer/src/store/right-sidebar-route.ts
+        - src/renderer/src/hooks/useSettingsNavigationMetadata.ts
+        - src/renderer/src/store/active-terminal-chrome-selector.ts::selectActiveTerminalChromeState
+    live_verification:
+      triggers:
+        - "방향 이동(좌/우/상/하) 선택 규칙을 설명할 때"
+        - "분할 트리 구조나 리사이즈 계산을 재현할 때"
+        - "라우트 이름/딥링크를 그대로 쓸 때"
+
+fallback:
+  when: "aliases 매칭 실패"
+  do:
+    - "known-gaps.md 를 확인한다."
+    - "nanomia-ade 저장소 루트에서 policy.missing_dossier_fallbacks의 셸 명령으로 직접 탐색한다."
+    - "MCP 사용 시 projectPath를 지정한다. 셸 --path 지침과 혼용하지 않는다."
+    - "새 토픽이 필요하면 known-gaps.md에 기록하고 query-router 갱신을 별도 작업으로 제안한다."
