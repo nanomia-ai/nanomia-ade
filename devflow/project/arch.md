@@ -130,6 +130,7 @@ frontend: needed
 verify_channel:
   work server: npm run tauri dev        # Vite dev server + Tauri 창
   means: computer-use 스킬 (데스크톱 창 스크린샷 + 접근성 트리)
+         실행 절차는 devflow/verify-channel.md
   macos: GitHub Actions macOS 러너 — 빌드만 검증하고 .dmg를 아티팩트로 남긴다.
          체감·IME·렌더는 러너가 볼 수 없다 (product.md 성공 기준 1b)
 ```
