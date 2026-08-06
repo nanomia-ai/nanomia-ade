@@ -2,7 +2,12 @@
 
 ## Next single step
 
-`devflow/tree/02-project-vault.md` — split으로 이 역량을 연다.
+**`01.5`가 증거 대기 중이다.** GitHub Actions가 major_outage(2026-08-06 15:22 UTC 시작)라
+완료 신호를 얻을 수 없다. **장애 복구 후 `840a58a`와 `03e9e3c` 두 실행이 모두 `cancelled`가
+아닌 결론에 도달하는지 확인**하고, 되면 카드를 닫고 `01-foundation` 폴더에 `.done`을 돌려준다.
+증거 대기 카드는 다음 카드를 막지 않으므로, 급하면 02를 먼저 열어도 된다.
+
+그다음: `devflow/tree/02-project-vault.md` — split으로 이 역량을 연다.
 능력 폴더 개방은 트리에서 가장 큰 단일 약속이므로, 크기를 보고하고 승인받는 것이 첫 관문이다.
 
 ## Just learned
