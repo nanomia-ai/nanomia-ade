@@ -130,4 +130,21 @@ frontend: needed
 verify_channel:
   work server: npm run tauri dev        # Vite dev server + Tauri 창
   means: computer-use 스킬 (데스크톱 창 스크린샷 + 접근성 트리)
+  macos: GitHub Actions macOS 러너 — 빌드만 검증하고 .dmg를 아티팩트로 남긴다.
+         체감·IME·렌더는 러너가 볼 수 없다 (product.md 성공 기준 1b)
 ```
+
+### macOS를 코드로만 여는 이유
+
+개발 머신에 Mac이 없다. 그래서 macOS는 "빌드가 깨지지 않는 것"까지만 CI가 지키고, 체감은
+Mac을 확보할 때 본다. 대신 **플랫폼이 갈리는 자리를 처음부터 이름 붙은 솔기 뒤에 둔다** —
+나중에 찾아다니는 비용이 리트로핏 비용의 본체이기 때문이다.
+
+| 솔기 | 갈리는 것 | 없으면 |
+|---|---|---|
+| 단축키 action-id 레지스트리 | Ctrl ↔ Cmd | 모디파이어 검사가 코드 전체에 흩어진다 |
+| 프리셋 셸 해석 | pwsh/cmd ↔ zsh | 프리셋이 명령 문자열로 굳는다 |
+| 프로세스 신원 어댑터 | wmi/ToolHelp ↔ macOS proc | ③ 세션 관제를 통째로 다시 짠다 |
+| IME 어댑터 | `ImmSetOpenStatus` ↔ 입력 소스 전환 | 한글 모드에서 단축키가 먹히는 문제를 양쪽에서 따로 만난다 |
+
+이 넷은 macOS 때문이 아니라 그 자체로 옳은 설계다. macOS는 덤으로 딸려온다.
