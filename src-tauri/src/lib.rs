@@ -11,7 +11,8 @@ pub fn run() {
     let builder = ipc::builder();
 
     // 개발 빌드에서만 생성한다. 릴리스에 생성기를 싣지 않는다.
-    // CI의 최신성 검사도 같은 정의를 부른다 (ipc::tests::bindings_are_up_to_date).
+    // 낡은 bindings.ts를 자동으로 잡는 검사는 **없다** — 구멍과 재시도 조건은
+    // ipc.rs의 ponytail 주석에 있다.
     #[cfg(debug_assertions)]
     ipc::export_bindings();
 

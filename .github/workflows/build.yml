@@ -9,12 +9,16 @@ on:
   pull_request:
   workflow_dispatch:
 
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  # PR에서는 이전 실행을 취소해 러너를 아낀다.
-  # main에서는 취소하지 않는다 — 취소된 커밋은 초록도 빨강도 아닌 회색으로 남고,
-  # 그 커밋이 검증되지 않았다는 사실을 아무도 표시해주지 않는다.
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+# concurrency 블록을 두지 않는다. 모든 푸시가 각자의 실행과 결론을 갖는다.
+#
+# 전에는 러너를 아끼려고 `group: workflow-ref` + `cancel-in-progress: ref != main`을 뒀다.
+# 그런데 GitHub의 concurrency는 `cancel-in-progress: false`여도 **대기 중인 이전 실행을
+# 취소한다** — 보호되는 것은 이미 실행 중인 것뿐이다. macOS 러너 대기열이 밀리면 main 커밋이
+# 시작조차 못 한 채 취소되어 초록도 빨강도 아닌 회색으로 남는다. 2026-08-07 실제 발생(run#11).
+#
+# 공개 저장소라 러너가 무료이고 PR 트래픽도 아직 없다. 아끼려던 것이 실재하지 않았고,
+# 대가는 판정 유실이었다. PR 푸시가 잦아져 대기열이 실제로 문제가 되면 그때
+# **PR ref에만** 적용되는 그룹을 다시 넣는다 — main ref는 절대 그룹을 공유시키지 않는다.
 
 jobs:
   macos:
