@@ -1,7 +1,9 @@
 # Architecture
 
-`product.md`의 역량 ①②③④(MVP)를 개발 계획으로 옮긴 것이다. 참조 저장소의 사실은
-`docs/reference-atlas/`가 정본이며, 여기서는 그 사실 위에 내린 **결정**만 적는다.
+`product.md`의 역량을 개발 계획으로 옮긴 것이다. MVP는 ①②이고 ③④는 그 다음이다
+(2026-08-06 범위 축소 — product.md Boundary 참조). 이 문서는 ①②③④를 함께 다룬다.
+참조 저장소의 사실은 `docs/reference-atlas/`가 정본이며, 여기서는 그 사실 위에 내린
+**결정**만 적는다.
 
 ## Components
 
@@ -38,16 +40,33 @@ orca가 겪는 증상(타이핑 밀림, 스크롤 튐, 붙여넣기 실패)의 �
 
 ```
 PTY read (blocking thread)
-  → 코얼레싱 버퍼 (~8ms cadence, flush당 상한)
+  → 코얼레싱 버퍼 (flush 8ms, 프레임 크기 상한 64 KiB)
   → tauri::ipc::Channel (바이너리)
-  → 프론트엔드 ack (in-flight 바이트 credit)
   → xterm.js write()
 ```
 
 프론트엔드는 **raw 청크를 직접 받지 않는다.** 프레임 cadence로 모아서 받는다.
-in-flight 상한을 넘으면 Rust가 읽기를 멈추고, PTY 버퍼가 차면 자식 프로세스가 write에서
-블록된다 — 진짜 터미널과 같은 자연스러운 역압이다. 수치는 orca가 검증한 값에서 출발한다
-(64 KiB batch / 512 KiB in-flight). 실측 후 조정한다.
+
+**수치는 01.3에서 실측으로 확정했다 (Windows).**
+
+| 값 | 결정 |
+|---|---|
+| flush 주기 | 8 ms |
+| 프레임 크기 상한 | 64 KiB |
+| in-flight credit/ack | **넣지 않는다** |
+
+credit/ack를 넣지 않는 근거: 3.3 MB 부하에서 평균 프레임이 65,618 B로 상한(65,536 B)에 딱
+붙었다 — 타이머가 아니라 **크기 상한이 지배**한다. 그 상태에서 rAF 간격이 유휴와 동일했고
+(p95 16.8 ms, 최대 17 ms) 초당 9프레임이라 렌더 예산에 여유가 컸다. 즉 프레임 크기 상한이
+이미 역압 역할을 한다. 근거: `tree/01-foundation.done/01.3-research-terminal-byte-path.done.md`.
+
+**넣어야 할 신호**: 크기 상한을 유지해도 rAF p95가 100 ms를 넘거나, 웹뷰 쪽 큐가 쌓여
+메모리가 증가할 때. 그때 atlas가 P1로 둔 credit/ack를 도입한다.
+
+**반드시 지킬 것 — `term.onData`를 PTY로 돌려준다.** xterm.js의 `onData`는 사용자 키 입력만
+내보내지 않는다. DSR(`ESC[6n`) 같은 **터미널 응답도 같은 경로로 나온다.** 돌려주지 않으면
+ConPTY가 커서 위치 답을 기다리며 4바이트 뒤로 영원히 멈춘다 — 01.3에서 실제로 겪었다.
+이 경로는 "사용자 입력 채널"이 아니라 양방향 프로토콜의 반쪽이다.
 
 ## Code structure
 
@@ -100,14 +119,33 @@ SessionStatus   { terminal_id, state, provider, source, updated_at }
 받거나 mutation을 적용하기 전에 **live binding을 매번 재확인**한다 — persisted layout에 남은
 죽은 id를 살아있는 것으로 오인하는 것이 두 참조 저장소가 공통으로 방어하는 버그다.
 
+## Provisional
+
+추측한 값만 적는다. 각 행은 그 값을 해소할 카드를 지목한다. 해소 카드가 없으면 그것은
+잠정값이 아니라 결정이고, 위 절에 있어야 한다. 해소 카드가 닫힐 때 이 행은 **교체된다**.
+
+| 항목 | 잠정값 | 어디서 왔나 | 해소 카드 |
+|---|---|---|---|
+| xterm 스크롤백 줄 수 | 50,000 | 01.3 스파이크에서 쓴 값. orca가 허용하는 최대치와 같다. 이 길이의 메모리 비용은 재지 않았다 | 03 |
+| 세션 상태가 좌측 목록에 반영되기까지 | 2초 | product.md 성공 기준 4에 쓴 값. hook 왕복을 재보지 않고 정했다 | 04 |
+
+이미 해소되어 이 표에서 내려간 것:
+
+- **터미널 바이트 경로의 flush 주기·프레임 크기 상한·credit/ack 필요 여부** — 01.3이 실측으로
+  확정해 위 「터미널 바이트 경로」 절의 결정으로 승격했다 (2026-08-06).
+
 ## Risks
 
 가장 먼저 깨질 것 4개와 확인 방법:
 
-1. **흐름 제어가 실제로 안 된다.** orca가 실패한 바로 그 지점이고 우리 성공 기준의 절반이다.
-   → `yes` 또는 대용량 로그를 쏟는 동시에 타이핑한다. 에코가 밀리거나 스크롤이 튀면 실패.
-2. **한글 IME가 단축키를 먹는다.** herdr는 Windows `ImmSetOpenStatus`와 macOS 입력 소스 전환으로
-   풀었고, 웹뷰에는 그 층이 없다. → 한글 입력 상태에서 분할·포커스 단축키를 전부 눌러본다.
+1. **본 구현에서 흐름 제어를 다시 틀린다.** 01.3이 스파이크로 "이 구조면 된다"를 증명했을
+   뿐 본 코드는 아직 없다. 가장 구체적인 함정은 `term.onData`를 PTY로 돌려주지 않는 것으로,
+   그러면 ConPTY가 시작부터 멈춘다(01.3에서 실제로 겪었고 원인 규명에 세 가설을 태웠다).
+   → 확인: 성공 기준 8·9·11을 본 코드에서 재실행한다.
+2. **한글 IME가 단축키를 먹는다.** 01.3에서 조합 **입력**은 통과했다(「한글조합테스트」 셀 폭
+   2,2,2). 그러나 단축키와의 충돌은 아직 미검증이다 — 그 단축키가 존재하지 않기 때문이다.
+   herdr는 Windows `ImmSetOpenStatus`와 macOS 입력 소스 전환으로 풀었고 웹뷰에는 그 층이 없다.
+   → 03의 단축키 카드 완료 신호에 "한글 입력 상태에서 단축키가 동작한다"를 넣는다.
 3. **hook이 도달하지 않는다.** 도달 실패하면 ③이 통째로 죽는데, 조용히 죽는 것이 가장 나쁘다.
    → hook 없이 띄운 세션이 `미상`으로 정직하게 표시되는지, 수신 로그가 남는지 확인한다.
 4. **Windows ConPTY 버전 차이로 TUI가 깨진다.** kernel32 내장 exports로 고정했으므로 구버전
@@ -126,14 +164,18 @@ SessionStatus   { terminal_id, state, provider, source, updated_at }
 - 코드 서명·공증·자동 업데이트
 
 ```yaml
-frontend: needed
+frontend: needed                        # 화면 있는 비웹(데스크톱 앱)
 verify_channel:
   work server: npm run tauri dev        # Vite dev server + Tauri 창
-  means: computer-use 스킬 (데스크톱 창 스크린샷 + 접근성 트리)
-         실행 절차는 devflow/verify-channel.md
+  means: 화면·접근성 트리를 읽는 도구 — computer-use 스킬
+         운영 절차 문서(프로세스 안전 포함): devflow/verify-channel.md
   macos: GitHub Actions macOS 러너 — 빌드만 검증하고 .dmg를 아티팩트로 남긴다.
          체감·IME·렌더는 러너가 볼 수 없다 (product.md 성공 기준 1b)
 ```
+
+창이 가려지면 스크린샷을 믿을 수 없고(Windows는 창 좌표의 화면 픽셀을 뜬다), 포커스를
+뺏는 명령은 사용자 작업을 방해한다. 그래서 이 프로젝트의 화면 검증은 **접근성 트리 + 자가검사
+결과를 DOM에 텍스트로 내는 방식**이 기본이다. 절차와 프로세스 안전 규칙은 위 문서에 있다.
 
 ### macOS를 코드로만 여는 이유
 
