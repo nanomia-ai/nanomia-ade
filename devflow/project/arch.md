@@ -58,7 +58,7 @@ PTY read (blocking thread)
 credit/ack를 넣지 않는 근거: 3.3 MB 부하에서 평균 프레임이 65,618 B로 상한(65,536 B)에 딱
 붙었다 — 타이머가 아니라 **크기 상한이 지배**한다. 그 상태에서 rAF 간격이 유휴와 동일했고
 (p95 16.8 ms, 최대 17 ms) 초당 9프레임이라 렌더 예산에 여유가 컸다. 즉 프레임 크기 상한이
-이미 역압 역할을 한다. 근거: `tree/01-foundation.done/01.3-research-terminal-byte-path.done.md`.
+이미 역압 역할을 한다. 근거: **01.3 카드**(`terminal-byte-path` 리서치)의 진행 로그.
 
 **넣어야 할 신호**: 크기 상한을 유지해도 rAF p95가 100 ms를 넘거나, 웹뷰 쪽 큐가 쌓여
 메모리가 증가할 때. 그때 atlas가 P1로 둔 credit/ack를 도입한다.

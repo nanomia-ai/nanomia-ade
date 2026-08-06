@@ -32,7 +32,7 @@ Rust가 PTY 바이트를 프레임 cadence로 모아 credit/ack와 함께 보낸
 > 바뀌었다. **credit/ack는 채택하지 않는다.** 프레임 크기 상한(64 KiB)이 이미 역압 역할을
 >하고, 그 상태에서 3.3 MB 부하 중 rAF p95가 유휴와 동일했기 때문이다. 결정 자체(A 채택)는
 > 유효하며 오히려 더 적은 기계로 성립했다. 확정값과 도입 신호는 arch.md 「터미널 바이트 경로」에
-> 있다. 근거: `tree/01-foundation.done/01.3-research-terminal-byte-path.done.md`.
+> 있다. 근거: **01.3 카드**(`terminal-byte-path` 리서치)의 진행 로그.
 
 **B. Rust가 VT 소유 (libghostty-vt) + diff된 ANSI를 xterm.js로**
 herdr의 `RenderEncoding::TerminalAnsi` 모드. 흐름 제어·스크롤백·paste 상태·화면 스크래핑이
