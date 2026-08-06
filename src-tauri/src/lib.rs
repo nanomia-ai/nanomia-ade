@@ -11,15 +11,9 @@ pub fn run() {
     let builder = ipc::builder();
 
     // 개발 빌드에서만 생성한다. 릴리스에 생성기를 싣지 않는다.
-    // 경로는 컴파일 시점의 manifest 기준이다 — 프로세스 CWD에 기대면
-    // `tauri dev` 밖에서 실행할 때(IDE 디버그, 저장소 루트에서 cargo run) 엉뚱한 곳에 쓴다.
+    // CI의 최신성 검사도 같은 정의를 부른다 (ipc::tests::bindings_are_up_to_date).
     #[cfg(debug_assertions)]
-    builder
-        .export(
-            specta_typescript::Typescript::default(),
-            concat!(env!("CARGO_MANIFEST_DIR"), "/../src/lib/bindings.ts"),
-        )
-        .expect("bindings.ts 생성 실패");
+    ipc::export_bindings();
 
     tauri::Builder::default()
         .invoke_handler(builder.invoke_handler())

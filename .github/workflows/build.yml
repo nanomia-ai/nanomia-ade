@@ -9,10 +9,12 @@ on:
   pull_request:
   workflow_dispatch:
 
-# 같은 브랜치에 새 푸시가 오면 이전 실행을 취소한다.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # PR에서는 이전 실행을 취소해 러너를 아낀다.
+  # main에서는 취소하지 않는다 — 취소된 커밋은 초록도 빨강도 아닌 회색으로 남고,
+  # 그 커밋이 검증되지 않았다는 사실을 아무도 표시해주지 않는다.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   macos:
@@ -25,7 +27,10 @@ jobs:
           node-version: 24
           cache: npm
 
+      # universal 바이너리를 만들려면 두 아키텍처 타깃이 모두 필요하다.
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
 
       - uses: Swatinem/rust-cache@v2
         with:
@@ -33,15 +38,23 @@ jobs:
 
       - run: npm ci
 
-      # bindings.ts는 커밋된 생성물이다. 이 단계가 실패하면 그 파일이 없거나 낡은 것이다.
+      # bindings.ts가 **없으면** 이 빌드가 tsc 단계에서 실패한다.
+      # 하지만 **낡았으면** 잡지 못한다 — 릴리스 빌드는 이 파일을 재생성하지 않는다
+      # (ipc.rs의 export가 #[cfg(debug_assertions)] 뒤에 있다). 그 구멍과 근거는 ipc.rs의
+      # ponytail 주석에 적어뒀다. 지금은 카드 프로세스가 덮는다.
+      #
+      # macos-latest는 Apple Silicon이다. universal로 만들지 않으면 Intel Mac 사용자는
+      # 받아도 열지 못하고, 그 실패는 CI에 아무 흔적도 남기지 않는다.
       - name: 빌드
-        run: npm run tauri build
+        run: npm run tauri build -- --target universal-apple-darwin
 
       # Mac을 가진 사람이 빌드 없이 받아서 실행해볼 수 있게 남긴다.
       # 서명하지 않았으므로 Gatekeeper가 막는다 — 우클릭 → 열기, 또는
       # `xattr -d com.apple.quarantine <경로>` 후 실행한다.
+      # 90일 뒤 만료된다. 그 후에는 workflow_dispatch로 다시 돌려 받는다.
       - uses: actions/upload-artifact@v4
         with:
-          name: nanomia-ade-macos-dmg
-          path: src-tauri/target/release/bundle/dmg/*.dmg
+          name: nanomia-ade-macos-universal-dmg
+          path: src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
           if-no-files-found: error
+          retention-days: 90
