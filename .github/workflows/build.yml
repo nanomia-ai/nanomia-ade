@@ -1,0 +1,47 @@
+# 개발 머신에 Mac이 없다. 이 워크플로가 macOS가 깨진 사실을 알려주는 유일한 경로다.
+# Windows 잡은 두지 않는다 — 모든 태스크 카드의 완료 신호가 이미 로컬 Windows 빌드를 요구한다.
+# 러너는 "빌드가 되는가"만 본다. 체감·IME·렌더는 Mac을 가진 사람만 볼 수 있다.
+name: build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# 같은 브랜치에 새 푸시가 오면 이전 실행을 취소한다.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
+      - run: npm ci
+
+      # bindings.ts는 커밋된 생성물이다. 이 단계가 실패하면 그 파일이 없거나 낡은 것이다.
+      - name: 빌드
+        run: npm run tauri build
+
+      # Mac을 가진 사람이 빌드 없이 받아서 실행해볼 수 있게 남긴다.
+      # 서명하지 않았으므로 Gatekeeper가 막는다 — 우클릭 → 열기, 또는
+      # `xattr -d com.apple.quarantine <경로>` 후 실행한다.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nanomia-ade-macos-dmg
+          path: src-tauri/target/release/bundle/dmg/*.dmg
+          if-no-files-found: error
