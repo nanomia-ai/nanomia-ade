@@ -38,23 +38,16 @@ orca가 겪는 증상(타이핑 밀림, 스크롤 튐, 붙여넣기 실패)의 �
 
 ```
 PTY read (blocking thread)
-  → 코얼레싱 버퍼 (flush 8ms, 프레임 상한 64 KiB)
+  → 코얼레싱 버퍼 (~8ms cadence, flush당 상한)
   → tauri::ipc::Channel (바이너리)
+  → 프론트엔드 ack (in-flight 바이트 credit)
   → xterm.js write()
-  ← xterm.js onData (사용자 키 입력 **및 터미널 응답**) → spike_write → PTY
 ```
 
 프론트엔드는 **raw 청크를 직접 받지 않는다.** 프레임 cadence로 모아서 받는다.
-
-**수치는 01.3에서 실측으로 확정됐다.** 3.3MB 부하에서 평균 프레임이 65,618B로 상한에 딱
-붙었고 — 즉 타이머가 아니라 **크기 상한이 지배한다** — 그 상태에서 rAF 간격이 유휴와
-동일(p95 16.8ms)했다. 프레임 크기 상한이 이미 backpressure 역할을 하므로 **credit/ack는
-넣지 않는다.** 넣어야 할 신호: 크기 상한을 유지해도 rAF p95가 100ms를 넘거나, 웹뷰 쪽
-큐가 쌓여 메모리가 증가할 때. 근거는 `tree/01-foundation.done/01.3-research-terminal-byte-path.done.md`.
-
-**되돌아오는 방향이 경로의 절반이다.** `xterm.js`의 `onData`는 사용자 키 입력만 내보내지
-않는다 — DSR(`ESC[6n`) 같은 **터미널 응답**도 같은 경로로 나온다. 이걸 PTY로 돌려주지 않으면
-ConPTY가 커서 위치 답을 기다리며 4바이트 뒤로 영원히 멈춘다. 01.3에서 실제로 겪은 버그다.
+in-flight 상한을 넘으면 Rust가 읽기를 멈추고, PTY 버퍼가 차면 자식 프로세스가 write에서
+블록된다 — 진짜 터미널과 같은 자연스러운 역압이다. 수치는 orca가 검증한 값에서 출발한다
+(64 KiB batch / 512 KiB in-flight). 실측 후 조정한다.
 
 ## Code structure
 
@@ -106,22 +99,6 @@ SessionStatus   { terminal_id, state, provider, source, updated_at }
 `SessionStatus.state`는 glossary의 5종만 쓴다. `terminal_id`는 안정적 식별자이고, 이벤트를
 받거나 mutation을 적용하기 전에 **live binding을 매번 재확인**한다 — persisted layout에 남은
 죽은 id를 살아있는 것으로 오인하는 것이 두 참조 저장소가 공통으로 방어하는 버그다.
-
-## Provisional
-
-추측으로 적은 값이다. 각 행은 이것을 해소할 카드 번호를 단다. 해소되면 **이 표에서 지우고**
-위의 결정으로 올리거나, 불필요한 것으로 판명되면 그냥 지운다. 자기 해소 카드보다 오래
-살아남는 행은 세부사항이 아니라 절차의 버그다.
-
-| 항목 | 잠정값 | 출처 | 해소 카드 |
-|---|---|---|---|
-| 터미널 스크롤백 상한 | 50,000줄 | 01.3 스파이크에서 시험한 값. 메모리 실측 안 함 | 03 |
-| hook 왕복 지연 목표 | 2초 (성공 기준 4) | 근거 없는 잠정치 | 04 |
-| `state.json` 저장 debounce | 1초 + max wait 5초 | orca 값 차용 | 05 |
-
-해소된 것:
-- ~~흐름 제어 batch / in-flight~~ → 01.3에서 확정. flush 8ms / 프레임 상한 64 KiB,
-  credit/ack 없음. 위 "터미널 바이트 경로" 참조
 
 ## Risks
 
