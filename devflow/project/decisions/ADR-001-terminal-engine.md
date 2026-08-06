@@ -25,8 +25,12 @@
 ## 검토한 선택지
 
 **A. xterm.js + Rust가 바이트 경로 소유 (채택)**
-Rust가 PTY 바이트를 프레임 cadence로 모아 credit/ack와 함께 보낸다. 위 4개가 사라지고,
-남는 1개는 상류가 고친다. Zig 없음.
+Rust가 PTY 바이트를 프레임 cadence로 모아 보낸다. 위 4개가 사라지고, 남는 1개는 상류가
+고친다. Zig 없음.
+
+> 2026-08-06 갱신: 채택 시점에는 credit/ack를 함께 보낼 것으로 적었으나, 01.3 실측 결과
+> **프레임 크기 상한(64 KiB)이 이미 backpressure 역할을 해 credit/ack가 불필요**했다.
+> 3.3MB 부하에서 rAF p95가 유휴와 동일(16.8ms). 이 결정의 근거는 오히려 강해졌다.
 
 **B. Rust가 VT 소유 (libghostty-vt) + diff된 ANSI를 xterm.js로**
 herdr의 `RenderEncoding::TerminalAnsi` 모드. 흐름 제어·스크롤백·paste 상태·화면 스크래핑이
